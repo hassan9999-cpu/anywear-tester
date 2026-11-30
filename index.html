@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anywear API Tester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm tool, money-aware
+   IDEA: a fitting-room ticket stub: balance on top, one action, receipts below
+   PICTURE: the live credit balance, large
+   COLOUR and TYPE: black/white with one mint field; Space Grotesk + Inter
+   LAYOUT: one column, phone first */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--mint:#b8f5d0;--panel:light-dark(#f6f6f4,#171717);--bad:#c8371e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1,h2,.big{font-family:"Space Grotesk",system-ui,sans-serif}
+h1{font-size:28px;line-height:1.1;margin:4px 0 4px}
+h2{font-size:19px;margin:0 0 10px}
+p.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.hero{background:var(--mint);color:#0b2a18;border-radius:18px;padding:20px;margin-bottom:16px}
+.hero .big{font-size:clamp(44px,14vw,64px);font-weight:700;line-height:1}
+.hero small{display:block;font-size:14px;opacity:.8}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input{width:100%;font:16px Inter,sans-serif;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;cursor:pointer;background:var(--ink);color:var(--bg);text-decoration:none}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #2a9d5c;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.note{font-size:14px;color:var(--mute)}
+.warn{font-size:14px;background:light-dark(#fff4d6,#2b2410);border-radius:10px;padding:10px;margin-top:10px}
+.err{color:var(--bad);font-size:14px;white-space:pre-wrap;word-break:break-word}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;white-space:nowrap}
+.pill{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--line)}
+.list button{width:100%;justify-content:space-between;background:transparent;color:var(--ink);border-bottom:1px solid var(--line);border-radius:0;padding:0 4px;font-weight:400}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13px}
+pre{overflow-x:auto;font-size:12px;background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--line)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Anywear API tester</h1>
+  <p class="sub">Sign in, make a try-on link, and see what each room costs.</p>
+
+  <section id="signedOut" class="card">
+    <h2>Sign in</h2>
+    <p class="note">You sign in on anywear.studio and choose Allow. This page never sees your password.</p>
+    <div class="row"><button id="loginBtn">Sign in with Anywear</button></div>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <div id="signedIn" class="hide">
+    <section class="hero">
+      <small id="email">…</small>
+      <div class="big" id="credits">–</div>
+      <small id="creditsSub">credits</small>
+    </section>
+
+    <section class="card">
+      <h2>New try-on link</h2>
+      <form id="createForm">
+        <label for="img">Garment image URL (JPEG, PNG or WebP)</label>
+        <input id="img" type="url" required placeholder="https://shop.example/jacket.jpg" inputmode="url" autocomplete="off">
+        <label for="ttl">Title (optional)</label>
+        <input id="ttl" type="text" maxlength="80">
+        <div class="row"><button id="createBtn" type="submit">Create link (free)</button></div>
+      </form>
+      <div class="warn">Creating a link is free. Pressing <b>Start</b> in the fitting room holds 30 credits, then charges 1 credit per second (10 s minimum) and returns the rest.</div>
+      <div id="createErr" class="err"></div>
+    </section>
+
+    <section id="linkCard" class="card hide">
+      <h2>Link <span id="linkStatus" class="pill"></span></h2>
+      <p class="note" id="linkMeta"></p>
+      <div class="row">
+        <a id="openLink" class="btn" href="#" target="_blank" rel="noopener">Open fitting room</a>
+        <button id="refreshLink" class="ghost">Refresh</button>
+      </div>
+      <table id="rooms"></table>
+      <p id="linkTotal" class="note"></p>
+      <details><summary>Raw response</summary><pre id="linkRaw"></pre></details>
+    </section>
+
+    <section class="card">
+      <h2>Recent links</h2>
+      <div id="list" class="list"><p class="note">Loading…</p></div>
+    </section>
+
+    <div class="row">
+      <button id="reloadBtn" class="ghost">Refresh balance</button>
+      <button id="logoutBtn" class="ghost">Sign out</button>
+    </div>
+    <details><summary>Raw account response</summary><pre id="acctRaw"></pre></details>
+  </div>
+</main>
+
+<script>
+{
+const BASE='https://anywear.studio';
+const REDIRECT=location.origin+location.pathname;
+const $=id=>document.getElementById(id);
+const store={get(k){try{return JSON.parse(localStorage.getItem('aw_'+k))}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem('aw_'+k):localStorage.setItem('aw_'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rand=n=>b64u(crypto.getRandomValues(new Uint8Array(n)));
+const pick=(o,...keys)=>{for(const k of keys){const v=k.split('.').reduce((a,p)=>a==null?a:a[p],o);if(v!=null)return v}return undefined};
+let current=null,pollTimer=null;
+
+async function getClient(){
+  let c=store.get('client');
+  if(c&&c.redirect===REDIRECT)return c.id;
+  const r=await fetch(BASE+'/api/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({client_name:'Anywear API tester',redirect_uris:[REDIRECT],grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.client_id)throw new Error('Client registration failed ('+r.status+'): '+JSON.stringify(j));
+  store.set('client',{id:j.client_id,redirect:REDIRECT});
+  return j.client_id;
+}
+
+async function login(){
+  $('loginErr').textContent='';
+  try{
+    const id=await getClient();
+    const verifier=rand(48),state=rand(16);
+    const challenge=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+    store.set('pkce',{verifier,state});
+    const u=new URL(BASE+'/oauth/authorize');
+    Object.entries({response_type:'code',client_id:id,redirect_uri:REDIRECT,code_challenge:challenge,code_challenge_method:'S256',state}).forEach(([k,v])=>u.searchParams.set(k,v));
+    location.href=u.toString();
+  }catch(e){$('loginErr').textContent=e.message}
+}
+
+async function tokenCall(params){
+  const r=await fetch(BASE+'/api/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token)throw new Error('Token error ('+r.status+'): '+(j.error_description||j.error||JSON.stringify(j)));
+  const old=store.get('tok')||{};
+  store.set('tok',{access:j.access_token,refresh:j.refresh_token||old.refresh,exp:Date.now()+((j.expires_in||3600)-60)*1000});
+}
+
+async function handleCallback(){
+  const q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return;
+  history.replaceState(null,'',REDIRECT);
+  if(q.has('error'))throw new Error('Sign-in was not completed: '+(q.get('error_description')||q.get('error')));
+  const p=store.get('pkce');store.set('pkce',null);
+  if(!p||p.state!==q.get('state'))throw new Error('Sign-in state did not match. Please try again.');
+  const c=store.get('client');
+  await tokenCall({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,client_id:c.id,code_verifier:p.verifier});
+}
+
+async function accessToken(force){
+  const t=store.get('tok');if(!t)return null;
+  if(!force&&Date.now()<t.exp)return t.access;
+  if(!t.refresh)return null;
+  try{await tokenCall({grant_type:'refresh_token',refresh_token:t.refresh,client_id:store.get('client').id});return store.get('tok').access}
+  catch(e){store.set('tok',null);return null}
+}
+
+async function api(path,opts={},retry=true){
+  const tok=await accessToken();
+  if(!tok){showSignedOut();throw new Error('Signed out')}
+  const r=await fetch(BASE+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+tok}});
+  if(r.status===401&&retry){if(await accessToken(true))return api(path,opts,false);showSignedOut();throw new Error('Signed out')}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(r.status+': '+(pick(j,'error.message','error_description','error')||JSON.stringify(j)));
+  return j;
+}
+
+function showSignedOut(){$('signedOut').classList.remove('hide');$('signedIn').classList.add('hide')}
+function showSignedIn(){$('signedOut').classList.add('hide');$('signedIn').classList.remove('hide')}
+
+async function loadAccount(){
+  const j=await api('/api/v1/account');
+  $('acctRaw').textContent=JSON.stringify(j,null,2);
+  const a=j.account||j;
+  $('email').textContent=pick(a,'email')||'Signed in';
+  const cr=pick(a,'credits.balance','credits.available','credits','credit_balance','balance');
+  $('credits').textContent=typeof cr==='object'?'?':(cr??'?');
+  const rooms=pick(a,'rooms_available');
+  $('creditsSub').textContent='credits'+(rooms!=null?' · about '+rooms+' full rooms':'');
+}
+
+async function loadList(){
+  try{
+    const j=await api('/api/v1/tryon/links?limit=10');
+    const arr=Array.isArray(j)?j:(j.links||j.data||j.items||[]);
+    if(!arr.length){$('list').innerHTML='<p class="note">No links yet.</p>';return}
+    $('list').innerHTML=arr.map(l=>'<button data-id="'+esc(l.id)+'"><span>'+esc(l.title||String(l.id).slice(0,10))+'</span><span class="pill">'+esc(l.status||'')+'</span></button>').join('');
+  }catch(e){$('list').innerHTML='<p class="err">'+esc(e.message)+'</p>'}
+}
+
+async function showLink(id){
+  clearTimeout(pollTimer);current=id;
+  const j=await api('/api/v1/tryon/links/'+encodeURIComponent(id));
+  const l=j.link||j.data||j;
+  $('linkCard').classList.remove('hide');
+  $('linkRaw').textContent=JSON.stringify(j,null,2);
+  const st=l.status||'?';
+  $('linkStatus').textContent=st.replace(/_/g,' ');
+  const url=pick(l,'url');
+  const a=$('openLink');
+  if(url&&/^https:\/\//.test(url)){a.href=url;a.classList.remove('hide')}else a.classList.add('hide');
+  $('linkMeta').textContent=(l.title?l.title+' · ':'')+(l.expires_at?'expires '+new Date(l.expires_at).toLocaleString():'');
+  const rooms=l.rooms||[];
+  $('rooms').innerHTML=rooms.length?'<tr><th>Room</th><th class="n">Used</th><th class="n">Billed</th><th class="n">Credits</th></tr>'+rooms.map((r,i)=>'<tr><td>'+esc(r.started_at?new Date(r.started_at).toLocaleTimeString():'#'+(i+1))+'</td><td class="n">'+esc(r.seconds_used??'–')+' s</td><td class="n">'+esc(r.seconds_billed??'–')+' s</td><td class="n">'+esc(r.credits_charged??'–')+'</td></tr>').join(''):'';
+  const tot=pick(l,'credits_charged'),n=pick(l,'rooms_total');
+  $('linkTotal').textContent=rooms.length||tot?'Total: '+(tot??0)+' credits across '+(n??rooms.length)+' room(s).':'No room started yet, so nothing has been charged.';
+  if(st==='waiting_for_user'||st==='in_progress')pollTimer=setTimeout(()=>showLink(id).then(loadAccount).catch(()=>{}),8000);
+}
+
+async function create(ev){
+  ev.preventDefault();$('createErr').textContent='';$('createBtn').disabled=true;
+  try{
+    const body={image_url:$('img').value.trim()};const t=$('ttl').value.trim();if(t)body.title=t;
+    const j=await api('/api/v1/tryon/links',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const id=pick(j,'id','link.id','data.id');
+    if(!id){$('createErr').textContent='Link created, but no id found:\n'+JSON.stringify(j,null,2);return}
+    store.set('lastImg',body.image_url);
+    await showLink(id);loadList();
+    $('linkCard').scrollIntoView({behavior:'smooth'});
+  }catch(e){$('createErr').textContent=e.message}
+  finally{$('createBtn').disabled=false}
+}
+
+async function logout(){
+  const t=store.get('tok'),c=store.get('client');
+  if(t&&t.refresh&&c)fetch(BASE+'/api/oauth/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:t.refresh,token_type_hint:'refresh_token',client_id:c.id})}).catch(()=>{});
+  store.set('tok',null);clearTimeout(pollTimer);showSignedOut();
+}
+
+$('loginBtn').addEventListener('click',login);
+$('createForm').addEventListener('submit',create);
+$('refreshLink').addEventListener('click',()=>current&&showLink(current).then(loadAccount).catch(e=>$('createErr').textContent=e.message));
+$('reloadBtn').addEventListener('click',()=>{loadAccount().catch(()=>{});loadList()});
+$('logoutBtn').addEventListener('click',logout);
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)showLink(b.dataset.id).then(()=>$('linkCard').scrollIntoView({behavior:'smooth'})).catch(err=>$('createErr').textContent=err.message)});
+const last=store.get('lastImg');if(last)$('img').value=last;
+
+(async()=>{
+  try{await handleCallback()}catch(e){$('loginErr').textContent=e.message}
+  if(!store.get('tok'))return showSignedOut();
+  showSignedIn();
+  try{await loadAccount()}catch(e){if(e.message!=='Signed out')$('createErr').textContent=e.message}
+  loadList();
+})();
+}
+</script>
+</body>
+</html>
