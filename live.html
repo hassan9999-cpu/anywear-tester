@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Try-On</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm fitting-room mirror
+   IDEA: the mirror is the page: live video first, controls under it
+   PICTURE: the try-on video, full width
+   COLOUR and TYPE: black/white with one mint accent; Space Grotesk + Inter
+   LAYOUT: one column, phone first */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--mint:#b8f5d0;--panel:light-dark(#f6f6f4,#171717);--bad:#c8371e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 60px}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif}
+h1{font-size:28px;line-height:1.1;margin:4px 0}
+h2{font-size:19px;margin:0 0 10px}
+p.sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+a{color:inherit}
+.stage{position:relative;aspect-ratio:9/16;max-height:72vh;margin:0 auto 12px;background:#000;border-radius:18px;overflow:hidden}
+@media(min-width:700px){.stage{aspect-ratio:16/9}}
+.stage video{width:100%;height:100%;object-fit:cover;display:block}
+#local{position:absolute;right:10px;bottom:10px;width:28%;height:auto;aspect-ratio:3/4;border-radius:10px;border:2px solid #fff;object-fit:cover}
+.badge{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;font-size:14px;padding:4px 10px;border-radius:99px}
+.timer{position:absolute;right:10px;top:10px;background:var(--mint);color:#0b2a18;font:700 18px "Space Grotesk",sans-serif;padding:4px 12px;border-radius:99px}
+.idle{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;text-align:center;padding:20px;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input,select{width:100%;font:16px Inter,sans-serif;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;cursor:pointer;background:var(--ink);color:var(--bg)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.go{background:var(--mint);color:#0b2a18}
+button.stop{background:var(--bad);color:#fff}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #2a9d5c;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row>button{flex:1 1 auto}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.err{color:var(--bad);font-size:14px;white-space:pre-wrap;word-break:break-word;margin-top:8px}
+.thumb{display:flex;gap:12px;align-items:center;margin-top:10px}
+.thumb img{width:72px;height:90px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.hide{display:none!important}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:420px){.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Live try-on</h1>
+  <p class="sub">See yourself wearing a garment in real time, using Decart's Lucy VTON. <a href="./">Back to Anywear tester</a></p>
+
+  <div class="stage">
+    <video id="remote" playsinline autoplay muted></video>
+    <video id="local" class="hide" playsinline autoplay muted></video>
+    <div id="idle" class="idle">Choose a garment, then tap Start.</div>
+    <span id="badge" class="badge hide"></span>
+    <span id="timer" class="timer hide">0s</span>
+  </div>
+
+  <div class="row" style="margin:0 0 14px">
+    <button id="startBtn" class="go">Start live try-on</button>
+    <button id="stopBtn" class="stop hide">Stop</button>
+    <button id="flipBtn" class="ghost hide">Flip camera</button>
+  </div>
+  <div id="err" class="err"></div>
+
+  <section class="card">
+    <h2>Garment</h2>
+    <input id="file" type="file" accept="image/*" class="hide">
+    <div class="row" style="margin-top:0"><button id="pickBtn" class="ghost" type="button">Choose from gallery</button></div>
+    <div id="thumb" class="thumb hide"><img id="thumbImg" alt="Chosen garment"><span class="note" id="thumbNote">Garment ready.</span></div>
+    <div class="grid2">
+      <div>
+        <label for="kind">What is it?</label>
+        <select id="kind">
+          <option value="upper">Top, shirt, jacket or coat</option>
+          <option value="lower">Pants, skirt or shorts</option>
+          <option value="outfit">Dress or full outfit</option>
+          <option value="shoes">Shoes</option>
+          <option value="hat">Hat</option>
+          <option value="add">Bag or accessory</option>
+        </select>
+      </div>
+      <div>
+        <label for="desc">Short description (optional)</label>
+        <input id="desc" type="text" maxlength="200" placeholder="black leather jacket, zip front">
+      </div>
+    </div>
+    <div class="row"><button id="applyBtn" class="ghost hide" type="button">Apply this garment now</button></div>
+    <p class="note">Describing colour, fabric and type helps the model match the photo.</p>
+  </section>
+
+  <section class="card">
+    <h2>Session</h2>
+    <label for="limit">Auto-stop after</label>
+    <select id="limit">
+      <option value="15">15 seconds</option>
+      <option value="30" selected>30 seconds</option>
+      <option value="60">60 seconds</option>
+      <option value="120">2 minutes</option>
+    </select>
+    <p class="note">Decart bills per second while the try-on is running (2 credits per second). The session also stops if you leave this tab. Check your balance at platform.decart.ai.</p>
+  </section>
+
+  <section class="card">
+    <h2>Decart API key</h2>
+    <div id="keyForm">
+      <label for="key">Paste your key</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Your Decart API key">
+      <div class="row"><button id="saveKey" type="button">Save on this device</button></div>
+    </div>
+    <div id="keySaved" class="hide">
+      <p class="note" style="margin-top:0">A key is saved on this device only.</p>
+      <div class="row"><button id="forgetKey" class="ghost" type="button">Forget key</button></div>
+    </div>
+    <p class="note">For testing only: the key stays in this browser and is never put in the page or sent anywhere except Decart. Delete it from your Decart dashboard when you finish testing.</p>
+  </section>
+</main>
+
+<script type="module">
+import { createDecartClient, models } from "./decart-sdk.js";
+{
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem('dc_'+k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem('dc_'+k):localStorage.setItem('dc_'+k,v)}catch(e){}}};
+const MODEL=models.realtime("lucy-vton-latest");
+let garment=null,stream=null,rt=null,facing="user",timer=null,started=0,genSecs=0,stopping=false;
+
+function showKey(){const has=!!store.get('key');$('keyForm').classList.toggle('hide',has);$('keySaved').classList.toggle('hide',!has)}
+$('saveKey').addEventListener('click',()=>{const v=$('key').value.trim();if(!v){$('err').textContent='Paste your Decart API key first.';return}store.set('key',v);$('key').value='';$('err').textContent='';showKey()});
+$('forgetKey').addEventListener('click',()=>{store.set('key',null);showKey()});
+showKey();
+
+function prompt(){
+  const d=$('desc').value.trim()||'the garment shown in the reference image';
+  return ({upper:'Substitute the upper body garment with '+d+'.',lower:'Substitute the lower body garment with '+d+'.',outfit:'Substitute the outfit with '+d+'.',shoes:'Substitute the footwear with '+d+'.',hat:'Substitute the hat with '+d+'.',add:'Add '+d+' to the outfit.'})[$('kind').value];
+}
+
+async function shrink(file){
+  try{
+    const bmp=await createImageBitmap(file);
+    const s=Math.min(1,1280/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));if(b)return b;
+  }catch(e){}
+  if(/^image\/(jpeg|png|webp)$/.test(file.type))return file;
+  throw new Error('This photo format is not supported. Try a JPEG or PNG.');
+}
+$('pickBtn').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  try{garment=await shrink(f);$('thumbImg').src=URL.createObjectURL(garment);$('thumb').classList.remove('hide');$('err').textContent='';
+    if(rt)$('thumbNote').textContent='Tap "Apply this garment now" to switch.';}
+  catch(err){$('err').textContent=err.message}
+});
+
+function badge(t){$('badge').textContent=t;$('badge').classList.toggle('hide',!t)}
+function setRunning(on){
+  $('startBtn').classList.toggle('hide',on);$('stopBtn').classList.toggle('hide',!on);
+  $('flipBtn').classList.toggle('hide',!on);$('applyBtn').classList.toggle('hide',!on);
+  $('timer').classList.toggle('hide',!on);$('local').classList.toggle('hide',!on);
+  $('idle').classList.toggle('hide',on);
+}
+
+async function openCamera(){
+  return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:MODEL.width},height:{ideal:MODEL.height},frameRate:{ideal:30,max:30}}});
+}
+
+async function start(){
+  $('err').textContent='';
+  const key=store.get('key');
+  if(!key){$('err').textContent='Save your Decart API key first (bottom of the page).';return}
+  if(!garment){$('err').textContent='Choose a garment photo first.';return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('err').textContent='This browser cannot open the camera. Use Chrome or Safari over https.';return}
+  $('startBtn').disabled=true;stopping=false;genSecs=0;
+  try{
+    stream=await openCamera();
+    $('local').srcObject=stream;
+    setRunning(true);badge('Connecting…');
+    const client=createDecartClient({apiKeyProvider:async()=>store.get('key')});
+    rt=await client.realtime.connect(stream,{
+      model:MODEL,mirror:"auto",retries:1,
+      initialState:{image:garment,prompt:{text:prompt(),enhance:true}},
+      onRemoteStream:s=>{$('remote').srcObject=s;$('remote').play().catch(()=>{})},
+      onConnectionChange:st=>{badge({connecting:'Connecting…',connected:'Connected',generating:'Live',reconnecting:'Reconnecting…',disconnected:'Disconnected'}[st]||st);if(st==='disconnected'&&!stopping)stop('Connection closed.')},
+      onQueuePosition:q=>badge('In queue'+(q&&q.position!=null?' (#'+q.position+')':'')),
+      onCapacityWait:w=>badge('Waiting for capacity'+(w&&w.retryAfterMs?' ('+Math.ceil(w.retryAfterMs/1000)+'s)':''))
+    });
+    rt.on('generationTick',t=>{genSecs=t.seconds;});
+    rt.on('generationEnded',g=>{if(g.reason==='insufficient_credits')stop('Out of Decart credits.');});
+    rt.on('sessionEnded',s=>stop('Session ended: '+s.reason));
+    rt.on('error',e=>{$('err').textContent='Decart: '+(e&&e.message||e);});
+    started=Date.now();
+    timer=setInterval(()=>{
+      const wall=Math.floor((Date.now()-started)/1000),shown=Math.max(wall,Math.floor(genSecs));
+      $('timer').textContent=shown+'s / '+$('limit').value+'s';
+      if(shown>=+$('limit').value)stop('Auto-stopped at '+$('limit').value+' seconds.');
+    },500);
+  }catch(e){
+    const m=(e&&e.message)||String(e);
+    stop(/Permission|NotAllowed/i.test(m)?'Camera permission was refused.':'Could not start: '+m);
+  }finally{$('startBtn').disabled=false}
+}
+
+function stop(msg){
+  if(stopping&&!msg)return;stopping=true;
+  clearInterval(timer);timer=null;
+  try{rt&&rt.disconnect()}catch(e){}rt=null;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  $('remote').srcObject=null;$('local').srcObject=null;
+  setRunning(false);badge('');
+  const used=Math.round(genSecs);
+  $('idle').textContent=(msg?msg+' ':'')+(used?'About '+used+' seconds generated (~'+used*2+' credits).':'');
+  if(!$('idle').textContent)$('idle').textContent='Choose a garment, then tap Start.';
+}
+
+$('startBtn').addEventListener('click',start);
+$('stopBtn').addEventListener('click',()=>stop('Stopped.'));
+$('applyBtn').addEventListener('click',async()=>{
+  if(!rt||!garment)return;
+  try{await rt.setImage(garment,{prompt:prompt(),enhance:true});$('thumbNote').textContent='Garment applied.'}
+  catch(e){$('err').textContent='Could not switch garment: '+(e&&e.message||e)}
+});
+$('flipBtn').addEventListener('click',async()=>{
+  if(!rt)return;
+  facing=facing==='user'?'environment':'user';
+  try{
+    const ns=await openCamera();const tr=ns.getVideoTracks()[0];
+    await rt.replaceVideoTrack(tr);
+    stream.getTracks().forEach(t=>t.stop());stream=ns;$('local').srcObject=ns;
+  }catch(e){$('err').textContent='Could not flip camera: '+(e&&e.message||e)}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&rt)stop('Stopped because you left the page.')});
+addEventListener('pagehide',()=>{if(rt)stop()});
+}
+</script>
+</body>
+</html>
