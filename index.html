@@ -42,6 +42,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:13px}
 pre{overflow-x:auto;font-size:12px;background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--line)}
 .hide{display:none}
+#preview{margin-top:10px}#preview img{max-width:100%;max-height:260px;border-radius:12px;border:1px solid var(--line);display:block}
 </style>
 </head>
 <body>
@@ -66,12 +67,18 @@ pre{overflow-x:auto;font-size:12px;background:var(--bg);padding:10px;border-radi
     <section class="card">
       <h2>New try-on link</h2>
       <form id="createForm">
-        <label for="img">Garment image URL (JPEG, PNG or WebP)</label>
-        <input id="img" type="url" required placeholder="https://shop.example/jacket.jpg" inputmode="url" autocomplete="off">
+        <label>Garment photo</label>
+        <input id="file" type="file" accept="image/*" class="hide">
+        <div class="row" style="margin-top:0"><button type="button" id="pickBtn">Choose from gallery</button></div>
+        <div id="preview" class="hide"><img id="previewImg" alt="Chosen garment"></div>
+        <p id="upStatus" class="note"></p>
+        <label for="img">…or paste an image URL (JPEG, PNG or WebP)</label>
+        <input id="img" type="url" placeholder="https://shop.example/jacket.jpg" inputmode="url" autocomplete="off">
         <label for="ttl">Title (optional)</label>
         <input id="ttl" type="text" maxlength="80">
         <div class="row"><button id="createBtn" type="submit">Create link (free)</button></div>
       </form>
+      <p class="note">Gallery photos are uploaded to litterbox.catbox.moe, a free public host, so Anywear can fetch them. Anyone with the photo's link can see it, and it is deleted after 72 hours.</p>
       <div class="warn">Creating a link is free. Pressing <b>Start</b> in the fitting room holds 30 credits, then charges 1 credit per second (10 s minimum) and returns the rest.</div>
       <div id="createErr" class="err"></div>
     </section>
@@ -219,7 +226,10 @@ async function showLink(id){
 async function create(ev){
   ev.preventDefault();$('createErr').textContent='';$('createBtn').disabled=true;
   try{
-    const body={image_url:$('img').value.trim()};const t=$('ttl').value.trim();if(t)body.title=t;
+    if(uploading)throw new Error('Wait for the photo to finish uploading.');
+    const imgUrl=$('img').value.trim();
+    if(!/^https:\/\//.test(imgUrl))throw new Error('Choose a photo from your gallery or paste an https image URL.');
+    const body={image_url:imgUrl};const t=$('ttl').value.trim();if(t)body.title=t;
     const j=await api('/api/v1/tryon/links',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const id=pick(j,'id','link.id','data.id');
     if(!id){$('createErr').textContent='Link created, but no id found:\n'+JSON.stringify(j,null,2);return}
@@ -236,6 +246,49 @@ async function logout(){
   store.set('tok',null);clearTimeout(pollTimer);showSignedOut();
 }
 
+let uploading=false;
+async function shrink(file){
+  try{
+    const bmp=await createImageBitmap(file);
+    const s=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.88));
+    if(b)return b;
+  }catch(e){}
+  if(/^image\/(jpeg|png|webp)$/.test(file.type))return file;
+  throw new Error('This photo format is not supported. Try a JPEG or PNG.');
+}
+async function uploadPhoto(file){
+  uploading=true;$('createBtn').disabled=true;$('createErr').textContent='';
+  $('upStatus').textContent='Preparing photo…';
+  try{
+    const blob=await shrink(file);
+    $('previewImg').src=URL.createObjectURL(blob);$('preview').classList.remove('hide');
+    $('upStatus').textContent='Uploading photo…';
+    let url=null;
+    try{
+      const f=new FormData();f.append('reqtype','fileupload');f.append('time','72h');f.append('fileToUpload',blob,'garment.jpg');
+      const r=await fetch('https://litterbox.catbox.moe/resources/internals/api.php',{method:'POST',body:f});
+      const t=(await r.text()).trim();
+      if(r.ok&&/^https:\/\/\S+$/.test(t))url=t;
+    }catch(e){}
+    if(!url){
+      const f=new FormData();f.append('file',blob,'garment.jpg');
+      const r=await fetch('https://tmpfiles.org/api/v1/upload',{method:'POST',body:f});
+      const j=await r.json().catch(()=>({}));
+      const u=j&&j.data&&j.data.url;
+      if(u)url=u.replace(/^https?:\/\/tmpfiles\.org\//,'https://tmpfiles.org/dl/');
+    }
+    if(!url)throw new Error('Photo upload failed. Try again, or paste an image URL.');
+    $('img').value=url;
+    $('upStatus').textContent='Photo ready. Tap "Create link".';
+  }catch(e){$('upStatus').textContent='';$('createErr').textContent=e.message}
+  finally{uploading=false;$('createBtn').disabled=false;$('file').value=''}
+}
+$('pickBtn').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)uploadPhoto(f)});
+$('img').addEventListener('input',()=>{$('preview').classList.add('hide');$('upStatus').textContent=''});
 $('loginBtn').addEventListener('click',login);
 $('createForm').addEventListener('submit',create);
 $('refreshLink').addEventListener('click',()=>current&&showLink(current).then(loadAccount).catch(e=>$('createErr').textContent=e.message));
